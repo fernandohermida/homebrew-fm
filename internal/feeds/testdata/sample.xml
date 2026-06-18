@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Sample Show</title>
+    <item>
+      <title>Episode Two</title>
+      <guid>tag:example.com,2024:ep2</guid>
+      <pubDate>Tue, 02 Jan 2024 10:00:00 GMT</pubDate>
+      <enclosure url="https://media.example.com/shows/sample/media.mp3" type="audio/mpeg" length="123"/>
+    </item>
+    <item>
+      <title>Episode One</title>
+      <guid>tag:example.com,2024:ep1</guid>
+      <pubDate>Mon, 01 Jan 2024 10:00:00 GMT</pubDate>
+      <enclosure url="https://media.example.com/shows/sample/media.mp3" type="audio/mpeg" length="123"/>
+    </item>
+    <item>
+      <title>No Audio Here</title>
+      <guid>tag:example.com,2024:ep0</guid>
+      <pubDate>Sun, 31 Dec 2023 10:00:00 GMT</pubDate>
+      <enclosure url="https://media.example.com/shows/sample/image.jpg" type="image/jpeg" length="9"/>
+    </item>
+  </channel>
+</rss>

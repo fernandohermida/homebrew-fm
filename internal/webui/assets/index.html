@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Homebrew FM</title>
+<style>
+  :root { --bg:#11151c; --panel:#1b2230; --ink:#e7ecf3; --muted:#8b97a8; --accent:#4da3ff; --ok:#3ecf8e; --warn:#ffb454; --err:#ff6b6b; --line:#2a3344; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:18px 22px; border-bottom:1px solid var(--line); display:flex; align-items:baseline; gap:12px; }
+  header h1 { font-size:19px; margin:0; }
+  header .sub { color:var(--muted); font-size:13px; }
+  main { max-width:880px; margin:0 auto; padding:22px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px 20px; margin-bottom:20px; }
+  .panel h2 { margin:0 0 14px; font-size:15px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); }
+  label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
+  input, select { width:100%; padding:8px 10px; background:#0e1219; border:1px solid var(--line); border-radius:8px; color:var(--ink); font-size:14px; }
+  input[type=checkbox] { width:auto; }
+  .row { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; }
+  table { width:100%; border-collapse:collapse; margin-top:8px; }
+  th { text-align:left; font-size:12px; color:var(--muted); font-weight:600; padding:4px 6px; }
+  td { padding:4px 6px; }
+  td input, td select { padding:6px 8px; }
+  button { cursor:pointer; border:1px solid var(--line); background:#0e1219; color:var(--ink); padding:8px 14px; border-radius:8px; font-size:14px; }
+  button:hover { border-color:var(--accent); }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#04111f; font-weight:600; }
+  button.danger:hover { border-color:var(--err); color:var(--err); }
+  .btnrow { display:flex; gap:10px; flex-wrap:wrap; margin-top:6px; }
+  .small { font-size:12px; color:var(--muted); }
+  .stat { display:grid; grid-template-columns:120px 1fr; gap:6px 14px; }
+  .stat dt { color:var(--muted); }
+  .pill { display:inline-block; padding:2px 10px; border-radius:999px; font-size:12px; font-weight:600; }
+  .pill.PLAY { background:rgba(62,207,142,.15); color:var(--ok); }
+  .pill.MAINTAIN { background:rgba(255,180,84,.15); color:var(--warn); }
+  .pill.STARTING { background:rgba(139,151,168,.15); color:var(--muted); }
+  pre#logs { background:#0e1219; border:1px solid var(--line); border-radius:8px; padding:12px; max-height:320px; overflow:auto; font-size:12px; white-space:pre-wrap; }
+  #toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:var(--panel); border:1px solid var(--line); padding:12px 18px; border-radius:10px; opacity:0; transition:opacity .2s; pointer-events:none; max-width:90%; }
+  #toast.show { opacity:1; }
+  #toast.ok { border-color:var(--ok); }
+  #toast.err { border-color:var(--err); }
+  .x { color:var(--err); cursor:pointer; font-weight:700; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📻 Homebrew FM</h1>
+  <span class="sub">configuration &amp; status</span>
+</header>
+<main>
+
+  <section class="panel">
+    <h2>Status</h2>
+    <dl class="stat">
+      <dt>Phase</dt><dd><span id="st-phase" class="pill STARTING">—</span></dd>
+      <dt>Now playing</dt><dd id="st-now">—</dd>
+      <dt>RDS text</dt><dd id="st-rds">—</dd>
+      <dt>Playlist</dt><dd id="st-len">—</dd>
+      <dt>Last error</dt><dd id="st-err">—</dd>
+      <dt>Updated</dt><dd id="st-upd" class="small">—</dd>
+    </dl>
+    <div class="btnrow">
+      <button onclick="svc('restart')">Restart</button>
+      <button class="danger" onclick="svc('stop')">Stop</button>
+      <button onclick="svc('start')">Start</button>
+      <button onclick="loadLogs()">Refresh logs</button>
+    </div>
+  </section>
+
+  <form id="cfgform">
+    <section class="panel">
+      <h2>Output</h2>
+      <div class="row">
+        <div><label>Backend</label>
+          <select id="backend">
+            <option value="pifmrds">PiFmRds (GPIO FM + RDS)</option>
+            <option value="bluetooth">Bluetooth</option>
+          </select></div>
+        <div><label>Frequency (MHz)</label><input id="freq" type="number" step="0.1" min="0"></div>
+        <div><label>RDS station name (max 8)</label><input id="ps" maxlength="8"></div>
+        <div><label>pi_fm_rds binary</label><input id="binary"></div>
+        <div><label>Bluetooth wait interval</label><input id="btwait" placeholder="10s"></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Feeds</h2>
+      <table id="feeds"><thead><tr><th>URL</th><th>Category</th><th>Name</th><th>Retain</th><th></th></tr></thead><tbody></tbody></table>
+      <div class="btnrow"><button type="button" onclick="addFeed()">+ Add feed</button></div>
+      <p class="small">retain: 0 = keep all, otherwise keep newest N episodes.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Playlist</h2>
+      <label>Block rotation (space-separated: JINGLE NEWS MUSIC SHOW EGG RANDOM)</label>
+      <input id="blocks">
+      <div class="row">
+        <div><label>No repeat within (items)</label><input id="norepeat" type="number" min="0"></div>
+        <div><label>RANDOM weights (e.g. MUSIC:3, SHOW:2, EGG:1)</label><input id="weights"></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Schedule (optional dayparting)</h2>
+      <table id="sched"><thead><tr><th>When (e.g. 00:00-06:00)</th><th>Blocks (space-separated)</th><th></th></tr></thead><tbody></tbody></table>
+      <div class="btnrow"><button type="button" onclick="addSched()">+ Add window</button></div>
+    </section>
+
+    <section class="panel">
+      <h2>Retention</h2>
+      <div class="row">
+        <div><label>Max daily per feed</label><input id="r-daily" type="number" min="1"></div>
+        <div><label>Max weekly per feed</label><input id="r-weekly" type="number" min="1"></div>
+        <div><label>Max backup daily</label><input id="r-bdaily" type="number" min="1"></div>
+        <div><label>Max backup weekly</label><input id="r-bweekly" type="number" min="1"></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Advanced</h2>
+      <div class="row">
+        <div><label>Base directory</label><input id="basedir"></div>
+        <div><label>External media dir (USB/SD mount)</label><input id="extdir" placeholder="/mnt/radio"></div>
+        <div><label>Web UI address</label><input id="webaddr" placeholder=":8080"></div>
+        <div><label><input id="webenabled" type="checkbox"> Web UI enabled</label></div>
+      </div>
+      <p class="small">External media dir: leave blank to disable. When set, its <code>music/</code>, <code>jingles/</code> and <code>eggs/</code> subfolders are merged with the built-in libraries — plug in a USB stick or SD card holding those folders.</p>
+    </section>
+
+    <div class="btnrow">
+      <button type="submit" class="primary">Save &amp; apply</button>
+      <span class="small">Saving restarts the radio to apply changes (~a few seconds).</span>
+    </div>
+  </form>
+
+  <section class="panel">
+    <h2>Logs</h2>
+    <pre id="logs">Loading…</pre>
+  </section>
+
+</main>
+<div id="toast"></div>
+
+<script>
+let current = null; // last-loaded config object; preserves untouched fields
+
+function toast(msg, kind) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = 'show ' + (kind || '');
+  setTimeout(() => { t.className = t.className.replace('show', '').trim(); }, 3500);
+}
+
+async function api(method, path, body) {
+  const opt = { method, headers: {} };
+  if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
+  const res = await fetch(path, opt);
+  const txt = await res.text();
+  let data = null; try { data = txt ? JSON.parse(txt) : null; } catch (e) { data = { raw: txt }; }
+  if (!res.ok) throw new Error((data && data.error) || res.statusText);
+  return data;
+}
+
+// ---- status ----
+async function pollStatus() {
+  try {
+    const s = await api('GET', '/api/status');
+    document.getElementById('st-phase').textContent = s.phase;
+    document.getElementById('st-phase').className = 'pill ' + s.phase;
+    document.getElementById('st-now').textContent = s.now_playing || '—';
+    document.getElementById('st-rds').textContent = s.rds_text || '—';
+    document.getElementById('st-len').textContent = s.playlist_len ? (s.playlist_len + ' tracks') : '—';
+    document.getElementById('st-err').textContent = s.last_error || '—';
+    document.getElementById('st-upd').textContent = s.updated_at ? new Date(s.updated_at).toLocaleTimeString() : '—';
+  } catch (e) { /* radio may be restarting */ }
+}
+
+// ---- feeds & schedule rows ----
+const CATS = ['news', 'dailyshow', 'weeklyshow'];
+function feedRow(f) {
+  f = f || { URL: '', Category: 'news', Name: '', Retain: 0 };
+  const tr = document.createElement('tr');
+  const cat = CATS.map(c => `<option ${c === f.Category ? 'selected' : ''}>${c}</option>`).join('');
+  tr.innerHTML = `<td><input class="f-url" value="${esc(f.URL)}"></td>
+    <td><select class="f-cat">${cat}</select></td>
+    <td><input class="f-name" value="${esc(f.Name)}"></td>
+    <td><input class="f-retain" type="number" min="0" value="${f.Retain || 0}" style="width:70px"></td>
+    <td><span class="x" onclick="this.closest('tr').remove()">✕</span></td>`;
+  return tr;
+}
+function addFeed() { document.querySelector('#feeds tbody').appendChild(feedRow()); }
+
+function schedRow(w) {
+  w = w || { When: '', Blocks: [] };
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td><input class="s-when" value="${esc(w.When)}"></td>
+    <td><input class="s-blocks" value="${esc((w.Blocks || []).join(' '))}"></td>
+    <td><span class="x" onclick="this.closest('tr').remove()">✕</span></td>`;
+  return tr;
+}
+function addSched() { document.querySelector('#sched tbody').appendChild(schedRow()); }
+
+function esc(s) { return String(s == null ? '' : s).replace(/"/g, '&quot;'); }
+
+// ---- load config into the form ----
+async function loadConfig() {
+  current = await api('GET', '/api/config');
+  const c = current;
+  document.getElementById('backend').value = c.Output.Backend;
+  document.getElementById('freq').value = c.Output.PiFmRds.Freq;
+  document.getElementById('ps').value = c.Output.PiFmRds.PS;
+  document.getElementById('binary').value = c.Output.PiFmRds.Binary;
+  document.getElementById('btwait').value = c.Output.Bluetooth.WaitInterval;
+  document.getElementById('blocks').value = (c.Playlist.Blocks || []).join(' ');
+  document.getElementById('norepeat').value = c.Playlist.NoRepeatWithin || 0;
+  document.getElementById('weights').value = Object.entries(c.Playlist.Weights || {}).map(([k, v]) => k + ':' + v).join(', ');
+  document.getElementById('r-daily').value = c.Retention.MaxDailyPerFeed;
+  document.getElementById('r-weekly').value = c.Retention.MaxWeeklyPerFeed;
+  document.getElementById('r-bdaily').value = c.Retention.MaxBackupDaily;
+  document.getElementById('r-bweekly').value = c.Retention.MaxBackupWeekly;
+  document.getElementById('basedir').value = c.BaseDir;
+  document.getElementById('extdir').value = (c.Library && c.Library.ExternalDir) || '';
+  document.getElementById('webaddr').value = c.WebUI.Addr;
+  document.getElementById('webenabled').checked = !!c.WebUI.Enabled;
+
+  const fb = document.querySelector('#feeds tbody'); fb.innerHTML = '';
+  (c.Feeds || []).forEach(f => fb.appendChild(feedRow(f)));
+  const sb = document.querySelector('#sched tbody'); sb.innerHTML = '';
+  (c.Schedule || []).forEach(w => sb.appendChild(schedRow(w)));
+}
+
+// ---- gather form back into a config object ----
+function gather() {
+  const c = JSON.parse(JSON.stringify(current)); // start from loaded, preserve unknowns
+  c.Output.Backend = document.getElementById('backend').value;
+  c.Output.PiFmRds.Freq = parseFloat(document.getElementById('freq').value) || 0;
+  c.Output.PiFmRds.PS = document.getElementById('ps').value;
+  c.Output.PiFmRds.Binary = document.getElementById('binary').value;
+  c.Output.Bluetooth.WaitInterval = document.getElementById('btwait').value || '10s';
+  c.Playlist.Blocks = splitTokens(document.getElementById('blocks').value).map(s => s.toUpperCase());
+  c.Playlist.NoRepeatWithin = parseInt(document.getElementById('norepeat').value) || 0;
+  c.Playlist.Weights = parseWeights(document.getElementById('weights').value);
+  c.Retention.MaxDailyPerFeed = parseInt(document.getElementById('r-daily').value) || 0;
+  c.Retention.MaxWeeklyPerFeed = parseInt(document.getElementById('r-weekly').value) || 0;
+  c.Retention.MaxBackupDaily = parseInt(document.getElementById('r-bdaily').value) || 0;
+  c.Retention.MaxBackupWeekly = parseInt(document.getElementById('r-bweekly').value) || 0;
+  c.BaseDir = document.getElementById('basedir').value;
+  c.Library = c.Library || {};
+  c.Library.ExternalDir = document.getElementById('extdir').value.trim();
+  c.WebUI.Addr = document.getElementById('webaddr').value || ':8080';
+  c.WebUI.Enabled = document.getElementById('webenabled').checked;
+
+  c.Feeds = [...document.querySelectorAll('#feeds tbody tr')].map(tr => ({
+    URL: tr.querySelector('.f-url').value.trim(),
+    Category: tr.querySelector('.f-cat').value,
+    Name: tr.querySelector('.f-name').value.trim(),
+    Retain: parseInt(tr.querySelector('.f-retain').value) || 0,
+  })).filter(f => f.URL);
+
+  c.Schedule = [...document.querySelectorAll('#sched tbody tr')].map(tr => ({
+    When: tr.querySelector('.s-when').value.trim(),
+    Blocks: splitTokens(tr.querySelector('.s-blocks').value).map(s => s.toUpperCase()),
+  })).filter(w => w.When);
+  if (c.Schedule.length === 0) c.Schedule = null;
+  return c;
+}
+function splitTokens(s) { return (s || '').split(/[\s,]+/).filter(Boolean); }
+function parseWeights(s) {
+  const out = {};
+  splitTokens(s).forEach(t => { const [k, v] = t.split(':'); if (k && v) out[k.toUpperCase()] = parseInt(v) || 0; });
+  return Object.keys(out).length ? out : null;
+}
+
+// ---- actions ----
+document.getElementById('cfgform').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    const r = await api('POST', '/api/config', gather());
+    toast(r.message || 'Saved', 'ok');
+    setTimeout(pollStatus, 4000);
+  } catch (err) { toast('Save failed: ' + err.message, 'err'); }
+});
+
+async function svc(action) {
+  try { const r = await api('POST', '/api/service/' + action); toast(r.message || (action + ' ok'), 'ok'); setTimeout(loadLogs, 1500); }
+  catch (err) { toast(action + ' failed: ' + err.message, 'err'); }
+}
+
+async function loadLogs() {
+  try { const res = await fetch('/api/logs'); document.getElementById('logs').textContent = await res.text(); }
+  catch (e) { document.getElementById('logs').textContent = 'could not load logs'; }
+}
+
+// ---- boot ----
+loadConfig().catch(e => toast('Could not load config: ' + e.message, 'err'));
+loadLogs();
+pollStatus();
+setInterval(pollStatus, 3000);
+</script>
+</body>
+</html>

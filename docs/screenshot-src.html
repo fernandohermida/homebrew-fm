@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Homebrew FM</title>
+<style>
+  :root { --bg:#11151c; --panel:#1b2230; --ink:#e7ecf3; --muted:#8b97a8; --accent:#4da3ff; --ok:#3ecf8e; --warn:#ffb454; --err:#ff6b6b; --line:#2a3344; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:18px 22px; border-bottom:1px solid var(--line); display:flex; align-items:baseline; gap:12px; }
+  header h1 { font-size:19px; margin:0; }
+  header .sub { color:var(--muted); font-size:13px; }
+  main { max-width:880px; margin:0 auto; padding:22px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px 20px; margin-bottom:20px; }
+  .panel h2 { margin:0 0 14px; font-size:15px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); }
+  label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
+  input, select { width:100%; padding:8px 10px; background:#0e1219; border:1px solid var(--line); border-radius:8px; color:var(--ink); font-size:14px; }
+  input[type=checkbox] { width:auto; }
+  .row { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; }
+  table { width:100%; border-collapse:collapse; margin-top:8px; }
+  th { text-align:left; font-size:12px; color:var(--muted); font-weight:600; padding:4px 6px; }
+  td { padding:4px 6px; }
+  td input, td select { padding:6px 8px; }
+  button { cursor:pointer; border:1px solid var(--line); background:#0e1219; color:var(--ink); padding:8px 14px; border-radius:8px; font-size:14px; }
+  button:hover { border-color:var(--accent); }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#04111f; font-weight:600; }
+  button.danger:hover { border-color:var(--err); color:var(--err); }
+  .btnrow { display:flex; gap:10px; flex-wrap:wrap; margin-top:6px; }
+  .small { font-size:12px; color:var(--muted); }
+  .stat { display:grid; grid-template-columns:120px 1fr; gap:6px 14px; }
+  .stat dt { color:var(--muted); }
+  .pill { display:inline-block; padding:2px 10px; border-radius:999px; font-size:12px; font-weight:600; }
+  .pill.PLAY { background:rgba(62,207,142,.15); color:var(--ok); }
+  .pill.MAINTAIN { background:rgba(255,180,84,.15); color:var(--warn); }
+  .pill.STARTING { background:rgba(139,151,168,.15); color:var(--muted); }
+  pre#logs { background:#0e1219; border:1px solid var(--line); border-radius:8px; padding:12px; max-height:320px; overflow:auto; font-size:12px; white-space:pre-wrap; }
+  .x { color:var(--err); cursor:pointer; font-weight:700; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📻 Homebrew FM</h1>
+  <span class="sub">configuration &amp; status</span>
+</header>
+<main>
+
+  <section class="panel">
+    <h2>Status</h2>
+    <dl class="stat">
+      <dt>Phase</dt><dd><span class="pill PLAY">PLAY</span></dd>
+      <dt>Now playing</dt><dd>music/Tycho - Awake.mp3</dd>
+      <dt>RDS text</dt><dd>Tycho — Awake</dd>
+      <dt>Playlist</dt><dd>42 tracks</dd>
+      <dt>Last error</dt><dd>—</dd>
+      <dt>Updated</dt><dd class="small">9:41:07 AM</dd>
+    </dl>
+    <div class="btnrow">
+      <button>Restart</button>
+      <button class="danger">Stop</button>
+      <button>Start</button>
+      <button>Refresh logs</button>
+    </div>
+  </section>
+
+  <form>
+    <section class="panel">
+      <h2>Output</h2>
+      <div class="row">
+        <div><label>Backend</label>
+          <select>
+            <option value="pifmrds" selected>PiFmRds (GPIO FM + RDS)</option>
+            <option value="bluetooth">Bluetooth</option>
+          </select></div>
+        <div><label>Frequency (MHz)</label><input type="number" step="0.1" min="0" value="103.5"></div>
+        <div><label>RDS station name (max 8)</label><input maxlength="8" value="BREWFM"></div>
+        <div><label>pi_fm_rds binary</label><input value="/home/pi/pi_fm_rds/src/pi_fm_rds"></div>
+        <div><label>Bluetooth wait interval</label><input placeholder="10s" value="10s"></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Feeds</h2>
+      <table id="feeds"><thead><tr><th>URL</th><th>Category</th><th>Name</th><th>Retain</th><th></th></tr></thead>
+      <tbody>
+        <tr>
+          <td><input value="https://feeds.npr.org/500005/podcast.xml"></td>
+          <td><select><option selected>news</option><option>dailyshow</option><option>weeklyshow</option></select></td>
+          <td><input value="NPR News Now"></td>
+          <td><input type="number" min="0" value="3" style="width:70px"></td>
+          <td><span class="x">✕</span></td>
+        </tr>
+        <tr>
+          <td><input value="https://feeds.simplecast.com/54nAGcIl"></td>
+          <td><select><option>news</option><option selected>dailyshow</option><option>weeklyshow</option></select></td>
+          <td><input value="The Daily"></td>
+          <td><input type="number" min="0" value="2" style="width:70px"></td>
+          <td><span class="x">✕</span></td>
+        </tr>
+        <tr>
+          <td><input value="https://feeds.megaphone.fm/radiolab"></td>
+          <td><select><option>news</option><option>dailyshow</option><option selected>weeklyshow</option></select></td>
+          <td><input value="Radiolab"></td>
+          <td><input type="number" min="0" value="2" style="width:70px"></td>
+          <td><span class="x">✕</span></td>
+        </tr>
+      </tbody></table>
+      <div class="btnrow"><button type="button">+ Add feed</button></div>
+      <p class="small">retain: 0 = keep all, otherwise keep newest N episodes.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Playlist</h2>
+      <label>Block rotation (space-separated: JINGLE NEWS MUSIC SHOW EGG RANDOM)</label>
+      <input value="JINGLE NEWS MUSIC MUSIC SHOW MUSIC RANDOM">
+      <div class="row">
+        <div><label>No repeat within (items)</label><input type="number" min="0" value="20"></div>
+        <div><label>RANDOM weights (e.g. MUSIC:3, SHOW:2, EGG:1)</label><input value="MUSIC:3, SHOW:2, EGG:1"></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Schedule (optional dayparting)</h2>
+      <table id="sched"><thead><tr><th>When (e.g. 00:00-06:00)</th><th>Blocks (space-separated)</th><th></th></tr></thead>
+      <tbody>
+        <tr>
+          <td><input value="00:00-06:00"></td>
+          <td><input value="MUSIC MUSIC JINGLE MUSIC"></td>
+          <td><span class="x">✕</span></td>
+        </tr>
+        <tr>
+          <td><input value="06:00-09:00"></td>
+          <td><input value="JINGLE NEWS MUSIC SHOW MUSIC"></td>
+          <td><span class="x">✕</span></td>
+        </tr>
+      </tbody></table>
+      <div class="btnrow"><button type="button">+ Add window</button></div>
+    </section>
+
+    <section class="panel">
+      <h2>Retention</h2>
+      <div class="row">
+        <div><label>Max daily per feed</label><input type="number" min="1" value="3"></div>
+        <div><label>Max weekly per feed</label><input type="number" min="1" value="4"></div>
+        <div><label>Max backup daily</label><input type="number" min="1" value="2"></div>
+        <div><label>Max backup weekly</label><input type="number" min="1" value="6"></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Advanced</h2>
+      <div class="row">
+        <div><label>Base directory</label><input value="/home/pi/radio"></div>
+        <div><label>Web UI address</label><input placeholder=":8080" value=":8080"></div>
+        <div><label><input type="checkbox" checked> Web UI enabled</label></div>
+      </div>
+    </section>
+
+    <div class="btnrow">
+      <button type="submit" class="primary">Save &amp; apply</button>
+      <span class="small">Saving restarts the radio to apply changes (~a few seconds).</span>
+    </div>
+  </form>
+
+  <section class="panel">
+    <h2>Logs</h2>
+    <pre id="logs">2026-06-18 09:38:55  supervisor: entering MAINTAIN
+2026-06-18 09:38:55  fetch: NPR News Now — 1 new episode
+2026-06-18 09:39:02  fetch: The Daily — up to date
+2026-06-18 09:39:04  retention: daily NPR News Now trimmed 1 (cap 3)
+2026-06-18 09:39:04  supervisor: entering PLAY
+2026-06-18 09:39:04  playlist: built 42 tracks -> playlists/loop.m3u
+2026-06-18 09:39:05  pifmrds: carrier up on 103.5 MHz (PS=BREWFM)
+2026-06-18 09:39:05  nowplaying: jingles/station-id-01.wav
+2026-06-18 09:39:18  nowplaying: news/2026-06-18-0930-npr.mp3
+2026-06-18 09:41:07  nowplaying: music/Tycho - Awake.mp3</pre>
+  </section>
+
+</main>
+</body>
+</html>

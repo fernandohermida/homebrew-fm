@@ -1,0 +1,12 @@
+# Build output
+/radiod
+/radiod-pi
+/dist/
+*.exe
+
+# Go
+/vendor/
+
+# Local runtime / editor
+*.log
+.DS_Store

@@ -1,0 +1,153 @@
+# =========================================================
+#  Homebrew FM — radiod configuration
+# =========================================================
+# Copy to ~/radio/config.toml on the Pi and edit to taste. (The web UI edits
+# this same file for you — see [webui] below.)
+
+# Runtime root. A leading ~ expands to the service user's home directory.
+base_dir = "~/radio"
+
+# ---------------------------------------------------------
+#  External media  (optional — USB stick / SD card)
+# ---------------------------------------------------------
+# Point external_dir at a removable-media mount and its music/, jingles/ and
+# eggs/ subfolders are scanned and *merged* with the matching folders under
+# base_dir. Load music on any computer (album folders are fine — subfolders are
+# scanned recursively and tracks are picked at random), plug the drive into the
+# Pi, and it plays. Leave external_dir empty (or omit [library]) to disable.
+# The drive must be mounted by the OS first; see docs/usb-music.md. A leading ~
+# expands like base_dir.
+[library]
+external_dir = ""   # e.g. "/mnt/radio"
+
+# ---------------------------------------------------------
+#  Output / transmit backend
+# ---------------------------------------------------------
+[output]
+# "pifmrds"  -> native FM from GPIO4 with RDS metadata (needs the pi_fm_rds
+#               helper + a short wire antenna on GPIO4). Default.
+# "bluetooth"-> cvlc -> bluealsa -> a Bluetooth FM transmitter/speaker.
+backend = "pifmrds"
+
+[output.pifmrds]
+freq   = 103.0        # transmit frequency in MHz
+ps     = "HOMEBREW"   # RDS station name shown on the radio (max 8 characters)
+binary = "pi_fm_rds" # path to the pi_fm_rds executable
+
+[output.bluetooth]
+wait_interval = "10s" # how often to poll for a trusted+connected BT sink
+
+# ---------------------------------------------------------
+#  Web UI  (browser configuration + status)
+# ---------------------------------------------------------
+# A small page served on your LAN to edit this config, watch what's playing, and
+# start/stop/restart the service. No login: keep it on a trusted home network.
+# Open http://<pi-hostname>.local:8080 after the service starts.
+[webui]
+enabled = true
+addr    = ":8080" # host:port to listen on; ":8080" = all interfaces, port 8080
+
+# ---------------------------------------------------------
+#  Feeds
+# ---------------------------------------------------------
+# category: news | dailyshow | weeklyshow
+# name:     filesystem-safe; becomes the subdirectory under the category dir
+# retain:   0 = keep all; otherwise keep only the newest N episodes
+
+[[feeds]]
+url      = "https://www.rnz.co.nz/feeds/apple/bulletin.xml"
+category = "news"
+name     = "RNZ_Bulletin"
+retain   = 1
+
+[[feeds]]
+url      = "https://podcast.voice.api.bbci.co.uk/rss/audio/p002vsmz?api_key=JqAy8fGqi8lpxLsr3WaGxyG31AZ5URMr"
+category = "news"
+name     = "BBC_News_5_min"
+retain   = 1
+
+[[feeds]]
+url      = "https://podcasts.files.bbci.co.uk/p02nq0lx.rss"
+category = "weeklyshow"
+name     = "World_Service_Doc_Pod"
+
+[[feeds]]
+url      = "https://www.theguardian.com/news/series/todayinfocus/podcast.xml"
+category = "dailyshow"
+name     = "Guardian_Today_In_Focus"
+
+# ---------------------------------------------------------
+#  Spanish / LATAM / Spain news feeds
+# ---------------------------------------------------------
+
+[[feeds]]
+url      = "https://rss.art19.com/radio-ambulante"
+category = "weeklyshow"
+name     = "Radio_Ambulante"
+
+[[feeds]]
+url      = "https://rss.art19.com/el-hilo"
+category = "weeklyshow"
+name     = "El_Hilo"
+
+[[feeds]]
+url      = "https://news.un.org/feed/subscribe/es/audio.xml"
+category = "news"
+name     = "UN_News_Espanol"
+
+[[feeds]]
+url      = "https://www.dw.com/es/podcast/s-100778"
+category = "news"
+name     = "DW_Espanol_News_Podcast"
+
+[[feeds]]
+url      = "https://www.rtve.es/alacarta/podcast/rss/24-horas/"
+category = "dailyshow"
+name     = "RTVE_24_Horas"
+
+[[feeds]]
+url      = "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada"
+category = "news"
+name     = "ElPais_Portada_News"
+
+# ---------------------------------------------------------
+#  Playlist
+# ---------------------------------------------------------
+# Valid blocks: JINGLE NEWS MUSIC SHOW EGG
+#   RANDOM  -> fills the slot by weighted-random choice among the content
+#              blocks below (see [playlist.weights]).
+[playlist]
+blocks = [
+  "JINGLE", "NEWS", "MUSIC", "JINGLE", "SHOW", "MUSIC",
+  "JINGLE", "NEWS", "MUSIC", "SHOW", "MUSIC",
+  "JINGLE", "MUSIC", "SHOW", "MUSIC", "EGG",
+]
+# Don't replay the same file until at least this many items have passed.
+no_repeat_within = 20
+
+# Relative weighting used when a RANDOM block is filled. Only blocks listed here
+# (with weight > 0) are eligible; if this table is omitted, all content blocks
+# are equally likely. Example: with weights below, a RANDOM slot is 3x more
+# likely to be MUSIC than EGG.
+[playlist.weights]
+MUSIC = 3
+SHOW  = 2
+EGG   = 1
+
+# ---------------------------------------------------------
+#  Dayparting  (optional)
+# ---------------------------------------------------------
+# First window whose `when` matches the current time wins; otherwise the
+# default [playlist].blocks rotation is used.
+# [[schedule]]
+# when   = "00:00-06:00"   # quiet overnight: music only
+# blocks = ["MUSIC"]
+
+# ---------------------------------------------------------
+#  Retention
+# ---------------------------------------------------------
+[retention]
+max_daily_per_feed  = 5
+max_weekly_per_feed = 8
+max_backup_daily    = 25
+max_backup_weekly   = 50

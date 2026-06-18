@@ -1,0 +1,36 @@
+name: release
+
+# Build the prebuilt Pi binaries and attach them to the GitHub Release whenever
+# a vX.Y.Z tag is pushed. scripts/install.sh downloads these assets by name
+# (radiod-pi = ARMv6/32-bit, radiod-pi64 = ARM64).
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Test
+        run: go test ./...
+
+      - name: Build Pi binaries (ARMv6 + ARM64)
+        run: make release-bins
+
+      - name: Publish release with binaries
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            radiod-pi
+            radiod-pi64
+          generate_release_notes: true

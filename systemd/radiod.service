@@ -1,0 +1,22 @@
+[Unit]
+Description=Homebrew FM (radiod)
+After=bluetooth.target sound.target network-online.target
+Wants=network-online.target
+
+# Manual-install template. scripts/install.sh generates its own unit that runs as
+# root (so the GPIO/FM backend works out of the box). This template runs as the
+# invoking user, which suits the Bluetooth backend; for PiFmRds, set User=root
+# (pi_fm_rds needs root/DMA) and adjust the paths below.
+[Service]
+Type=simple
+User=%u
+WorkingDirectory=%h/radio
+ExecStart=%h/radio/radiod --config %h/radio/config.toml
+Restart=always
+RestartSec=10
+# radiod handles SIGTERM/SIGINT for a clean shutdown of the current track.
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target
