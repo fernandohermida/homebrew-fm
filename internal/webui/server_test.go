@@ -130,6 +130,53 @@ func TestStatus(t *testing.T) {
 	}
 }
 
+func TestAuthTokenGatesAPI(t *testing.T) {
+	srv, _ := newTestServer(t)
+	srv.AuthToken = "s3cret"
+	h := srv.Handler()
+
+	// No token: API rejected.
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/status", nil))
+	if rr.Code != http.StatusUnauthorized {
+		t.Fatalf("no-token status = %d, want 401", rr.Code)
+	}
+
+	// Wrong token: rejected.
+	rr = httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/status", nil)
+	req.Header.Set("Authorization", "Bearer nope")
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusUnauthorized {
+		t.Fatalf("wrong-token status = %d, want 401", rr.Code)
+	}
+
+	// Correct token: allowed.
+	rr = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/status", nil)
+	req.Header.Set("Authorization", "Bearer s3cret")
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("valid-token status = %d, want 200; body = %s", rr.Code, rr.Body)
+	}
+
+	// Index stays open so the browser can load and prompt for the token.
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("index with auth = %d, want 200 (index must stay open)", rr.Code)
+	}
+}
+
+func TestNoAuthTokenAllowsAPI(t *testing.T) {
+	srv, _ := newTestServer(t) // AuthToken empty
+	rr := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/status", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (auth disabled by default)", rr.Code)
+	}
+}
+
 func TestIndexServed(t *testing.T) {
 	srv, _ := newTestServer(t)
 	rr := httptest.NewRecorder()

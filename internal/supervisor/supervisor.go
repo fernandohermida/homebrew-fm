@@ -21,6 +21,12 @@ import (
 	"github.com/fernandohermida/homebrew-fm/internal/retention"
 )
 
+// playlistBuilder is the playlist source the PLAY phase consumes.
+// *playlist.Builder satisfies it; the interface keeps play() unit-testable.
+type playlistBuilder interface {
+	Build() ([]string, error)
+}
+
 // Supervisor wires the phases together.
 type Supervisor struct {
 	Cfg        *config.Config
@@ -28,13 +34,28 @@ type Supervisor struct {
 	Backend    output.Backend
 	Parser     *feeds.Parser
 	Downloader *fetch.Downloader
-	Builder    *playlist.Builder
+	Builder    playlistBuilder
 	Retainer   *retention.Retainer
 	Logger     *slog.Logger
 	Rand       *rand.Rand
 	// Status, if non-nil, is updated as phases and tracks change so the web UI
 	// can show what's playing. It is optional; nil disables status tracking.
 	Status *Status
+	// maintBackoff overrides the maintenance-music failure backoff; zero uses
+	// the default. Injectable so tests don't sleep for seconds.
+	maintBackoff time.Duration
+}
+
+// maintenanceMinPlay is the shortest a maintenance track is expected to play.
+// A Play that returns an error faster than this is treated as a failure and the
+// loop backs off rather than spinning through tracks and storming the decoder.
+const maintenanceMinPlay = 1 * time.Second
+
+func (s *Supervisor) backoff() time.Duration {
+	if s.maintBackoff > 0 {
+		return s.maintBackoff
+	}
+	return 2 * time.Second
 }
 
 // Run loops PLAY -> MAINTAIN until ctx is cancelled, then returns ctx.Err().
@@ -165,18 +186,38 @@ func (s *Supervisor) playMusicWhileRunning(ctx context.Context, work func(contex
 		track := s.randomMaintenanceTrack()
 		if track == "" {
 			// No maintenance music: idle until work finishes or ctx ends.
-			select {
-			case <-done:
+			if s.waitOrDone(ctx, done, 5*time.Second) {
 				return
-			case <-ctx.Done():
-				<-done
-				return
-			case <-time.After(5 * time.Second):
 			}
 			continue
 		}
+
 		meta := nowplaying.For(track, s.Lib, s.Cfg.Output.PiFmRds.PS)
-		_ = s.Backend.Play(ctx, track, meta)
+		start := time.Now()
+		err := s.Backend.Play(ctx, track, meta)
+		if err != nil && time.Since(start) < maintenanceMinPlay {
+			s.Logger.Warn("maintenance track failed; backing off", "file", track, "err", err)
+			if s.waitOrDone(ctx, done, s.backoff()) {
+				return
+			}
+		}
+	}
+}
+
+// waitOrDone blocks for d unless work finishes (done) or ctx is cancelled first.
+// It returns true if the caller should stop the loop (work done or cancelled),
+// false if the wait elapsed normally.
+func (s *Supervisor) waitOrDone(ctx context.Context, done <-chan struct{}, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-done:
+		return true
+	case <-ctx.Done():
+		<-done // let work observe cancellation and unwind
+		return true
+	case <-t.C:
+		return false
 	}
 }
 

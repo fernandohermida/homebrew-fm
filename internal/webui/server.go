@@ -9,6 +9,7 @@ package webui
 
 import (
 	"context"
+	"crypto/subtle"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os/exec"
+	"strings"
 	"time"
 
 	"github.com/fernandohermida/homebrew-fm/internal/config"
@@ -35,6 +37,9 @@ type Server struct {
 	Status     *supervisor.Status
 	Logger     *slog.Logger
 	Restart    func()
+	// AuthToken, when non-empty, requires an "Authorization: Bearer <token>"
+	// header on every request except GET /. Empty disables auth (the default).
+	AuthToken string
 }
 
 // Handler builds the HTTP routes. Exposed separately from ListenAndServe so it
@@ -47,12 +52,40 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/status", s.handleStatus)
 	mux.HandleFunc("POST /api/service/{action}", s.handleService)
 	mux.HandleFunc("GET /api/logs", s.handleLogs)
-	return mux
+	return s.withAuth(mux)
+}
+
+// withAuth gates every route except GET / behind a bearer token when AuthToken
+// is set. The index page stays open so the browser can load and prompt for the
+// token; all data/control endpoints require it. When AuthToken is empty the
+// wrapper is a pass-through (no behaviour change for trusted-LAN installs).
+func (s *Server) withAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.AuthToken == "" || (r.Method == http.MethodGet && r.URL.Path == "/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		const prefix = "Bearer "
+		got := r.Header.Get("Authorization")
+		if !strings.HasPrefix(got, prefix) ||
+			subtle.ConstantTimeCompare([]byte(got[len(prefix):]), []byte(s.AuthToken)) != 1 {
+			s.writeError(w, http.StatusUnauthorized, errors.New("missing or invalid auth token"))
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // ListenAndServe serves until ctx is cancelled, then shuts down gracefully.
 func (s *Server) ListenAndServe(ctx context.Context) error {
-	srv := &http.Server{Addr: s.Addr, Handler: s.Handler()}
+	srv := &http.Server{
+		Addr:              s.Addr,
+		Handler:           s.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
 	go func() {
 		<-ctx.Done()
 		shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -85,6 +118,7 @@ func (s *Server) handleGetConfig(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePostConfig(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // cap config payload at 1 MiB
 	var cfg config.Config
 	if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
 		s.writeError(w, http.StatusBadRequest, fmt.Errorf("invalid JSON: %w", err))
