@@ -118,10 +118,13 @@ type Library struct {
 }
 
 // WebUI configures the embedded browser configuration/status server. It binds
-// on the LAN with no authentication, so it assumes a trusted home network.
+// on the LAN; set AuthToken (or bind to loopback) when the network is not
+// trusted, otherwise anyone on the LAN can rewrite the config and stop/start the
+// service.
 type WebUI struct {
-	Enabled bool   `toml:"enabled"` // default true
-	Addr    string `toml:"addr"`    // listen address, default ":8080"
+	Enabled   bool   `toml:"enabled"`    // default true
+	Addr      string `toml:"addr"`       // listen address, default ":8080"
+	AuthToken string `toml:"auth_token"` // optional bearer token; empty disables auth
 }
 
 // Output configures the transmit backend.
@@ -254,8 +257,10 @@ func Save(path string, c *Config) error {
 		return fmt.Errorf("encode config: %w", err)
 	}
 
+	// 0o600: the config may hold feed URLs with embedded API keys, so keep it
+	// readable only by the owner.
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, buf.Bytes(), 0o644); err != nil {
+	if err := os.WriteFile(tmp, buf.Bytes(), 0o600); err != nil {
 		return fmt.Errorf("write %s: %w", tmp, err)
 	}
 	if err := os.Rename(tmp, path); err != nil {

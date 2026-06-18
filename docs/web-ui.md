@@ -3,14 +3,30 @@
 `radiod` serves a small, single-page configuration and status UI directly from the
 binary (the markup lives in [`internal/webui/assets/index.html`](../internal/webui/assets/index.html)
 and is embedded at build time). It listens on `[webui].addr` — default `:8080` — and
-is meant for a **trusted home network**: there is no password, and it can edit config
-and stop/start the radio, so don't expose port 8080 to the internet.
+is meant for a **trusted home network**: by default there is no password, and it can
+edit config and stop/start the radio, so don't expose port 8080 to the internet.
 
 Open it at:
 
 ```text
 http://<your-pi-hostname>.local:8080
 ```
+
+## Hardening on an untrusted network
+
+The UI can rewrite the config and stop/start the service, so if the LAN isn't fully
+trusted, lock it down one of two ways:
+
+- **Bind to loopback only** — set `addr = "127.0.0.1:8080"`. The UI is then reachable
+  only from the Pi itself; use an SSH tunnel (`ssh -L 8080:localhost:8080 pi@host`) to
+  open it in your browser.
+- **Require a token** — set `[webui].auth_token` to a long random string. Every request
+  except the page load then needs an `Authorization: Bearer <token>` header; the page
+  prompts for the token once and remembers it for the browser session. Leave it empty
+  to keep the open, no-password behaviour.
+
+The config file may contain feed URLs with embedded API keys, so `radiod` writes it
+with `0600` permissions (owner-only).
 
 ## Status & output at a glance
 

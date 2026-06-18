@@ -106,6 +106,7 @@ func run(cfgPath string, dryRun, once bool, logger *slog.Logger) error {
 			Status:     status,
 			Logger:     logger,
 			Restart:    stop,
+			AuthToken:  cfg.WebUI.AuthToken,
 		}
 		go func() {
 			if err := srv.ListenAndServe(ctx); err != nil {

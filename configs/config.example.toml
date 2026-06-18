@@ -46,6 +46,11 @@ wait_interval = "10s" # how often to poll for a trusted+connected BT sink
 [webui]
 enabled = true
 addr    = ":8080" # host:port to listen on; ":8080" = all interfaces, port 8080
+# If the LAN is not fully trusted, harden the UI either by binding to loopback
+# only (addr = "127.0.0.1:8080", reachable via SSH tunnel) or by setting a shared
+# token below. When auth_token is non-empty, every request except the page itself
+# needs "Authorization: Bearer <token>"; the browser prompts for it once.
+# auth_token = "change-me-to-a-long-random-string"
 
 # ---------------------------------------------------------
 #  Feeds
